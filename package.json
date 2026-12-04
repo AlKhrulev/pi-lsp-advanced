@@ -34,6 +34,7 @@
     "check": "npm run build && biome check . && npm run typecheck",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run --no-cache",
     "prepack": "npm run build"
   },
   "dependencies": {
@@ -49,7 +50,8 @@
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "typebox": "1.4.7",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "^4.1.0"
   },
   "repository": {
     "type": "git",

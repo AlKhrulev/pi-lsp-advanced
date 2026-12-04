@@ -76,7 +76,11 @@ export interface ConfiguredLspServer {
   pullDiagnosticsGraceMs?: number;
 }
 
+export const LSP_TOOLS = ["lsp_diagnostics", "lsp_fix", "lsp_query"] as const;
+export type LspToolName = (typeof LSP_TOOLS)[number];
+
 export interface LspConfig {
+  enabledTools?: readonly LspToolName[];
   timeout?: number;
   servers: InternalLspServer[];
 }

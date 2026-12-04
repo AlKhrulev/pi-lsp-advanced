@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { test, vi } from "vitest";
-import { createMockContext, createMockPi } from "../../../test/support.js";
+import { createMockContext, createMockPi } from "./support.js";
 import { resolveRoot } from "../src/files.js";
 import { selectDiagnosticRoutes, selectFixRoute } from "../src/routes.js";
 import { runDiagnostics, runFix } from "../src/runner.js";

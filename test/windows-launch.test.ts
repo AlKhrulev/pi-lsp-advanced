@@ -6,7 +6,7 @@ import { test } from "vitest";
 import { LspClient } from "../src/lsp-client.js";
 import type { LspServerAdapter } from "../src/types.js";
 
-const fixture = path.resolve("packages/pi-lsp/test/fixtures/windows-launch-server.mjs");
+const fixture = path.resolve("test/fixtures/windows-launch-server.mjs");
 const args = [
   "",
   "--stdio",

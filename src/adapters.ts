@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
-import type { InternalLspServer, LspConfig, LspServerAdapter } from "./types.js";
+import { type InternalLspServer, type LspConfig, type LspServerAdapter, LSP_TOOLS } from "./types.js";
 
 const COMMON_SKIP_DIRECTORIES = new Set([
   ".git",
@@ -229,6 +229,7 @@ export function loadRuntime(cwd = process.cwd(), options: LspConfigLoadOptions =
   return {
     adapters: config.servers.map(configToAdapter),
     timeoutMs: config.timeout ?? 20_000,
+    enabledTools: config.enabledTools ?? LSP_TOOLS,
   };
 }
 
@@ -355,7 +356,11 @@ function normalizeConfig(value: unknown, label: string): LspConfig {
     if (!isRecord(servers) || Array.isArray(servers)) {
       throw new Error(`${label}.servers must be a JSON object mapping server names to LSP server config.`);
     }
-    return { timeout, servers: normalizeServerMap(servers, `${label}.servers`) };
+    return {
+      timeout,
+      servers: normalizeServerMap(servers, `${label}.servers`),
+      ...(Object.hasOwn(value, "tools") ? { enabledTools: normalizeTools(value.tools, label) } : {}),
+    };
   }
 
   if ("timeout" in value) {
@@ -363,6 +368,21 @@ function normalizeConfig(value: unknown, label: string): LspConfig {
   }
 
   return { servers: normalizeServerMap(value, label) };
+}
+
+function normalizeTools(value: unknown, label: string) {
+  const prefix = `${label}.tools`;
+  if (!isRecord(value) || Array.isArray(value)) throw new Error(`${prefix} must be an object.`);
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || (keys[0] !== "include" && keys[0] !== "exclude")) {
+    throw new Error(`${prefix} must specify exactly one of include or exclude.`);
+  }
+  const key = keys[0];
+  const names = value[key];
+  if (!Array.isArray(names) || names.some((name) => !LSP_TOOLS.some((tool) => tool === name))) {
+    throw new Error(`${prefix}.${key} must be an array containing only: ${LSP_TOOLS.join(", ")}.`);
+  }
+  return LSP_TOOLS.filter((name) => names.includes(name) === (key === "include"));
 }
 
 function normalizeServerMap(value: Record<string, unknown>, label: string) {

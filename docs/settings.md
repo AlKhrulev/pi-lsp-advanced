@@ -6,6 +6,7 @@
 - [Configuration sources and migration](#configuration-sources-and-migration)
 - [Custom server configurations](#custom-server-configurations)
 - [Server and global options](#server-and-global-options)
+- [Choose which tools to expose](#choose-which-tools-to-expose)
 
 ## Built-in servers
 
@@ -174,8 +175,25 @@ Global options:
 
 - `timeout`: request timeout in milliseconds.
   Defaults to `20000`.
+- `tools`: optional include or exclude filter for the LSP tools, described below.
 
 pi-lsp infers `languageId` from common extensions and falls back to the extension without the leading dot.
+
+### Choose which tools to expose
+
+Omit `tools` to make `lsp_diagnostics`, `lsp_fix`, and `lsp_query` available (subject to Pi's own tool selection). Use the wrapper format to filter them. For example, keep your Ruff and Pyright routes but hide `lsp_fix`:
+
+```json
+{
+  "tools": { "exclude": ["lsp_fix"] },
+  "servers": {
+    "ruff": { "command": ["ruff", "server"], "extensions": [".py", ".pyi"] },
+    "pyright": { "command": ["pyright-langserver", "--stdio"], "extensions": [".py", ".pyi"] }
+  }
+}
+```
+
+Use exactly one of `include` or `exclude` with a list of tool names. `include: []` disables all three; `/lsp` remains available. The filter uses the winning config file and does not merge across scopes. It restricts only this package's tools and cannot override a Pi tool restriction. Reload Pi after changing the filter to refresh the model-visible tool list. Calls are checked against the config again before server startup.
 
 For example, run the configured Ruff server through the project's uv environment without shell-string parsing:
 

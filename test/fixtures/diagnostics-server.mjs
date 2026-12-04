@@ -88,6 +88,11 @@ function handle(message) {
         result: {
           capabilities: {
             diagnosticProvider: {},
+            definitionProvider: true,
+            hoverProvider: { workDoneProgress: false },
+            referencesProvider: true,
+            documentSymbolProvider: true,
+            workspaceSymbolProvider: true,
             codeActionProvider:
               scenario === "lifecycle-negotiated" &&
               !message.params.capabilities.textDocument.codeAction.codeActionLiteralSupport
@@ -104,6 +109,28 @@ function handle(message) {
         id: message.id,
         result: { items: scenario === "lifecycle-large" ? [diagnostic("x".repeat(60_000))] : [] },
       });
+      return;
+    }
+    if (message.method === "textDocument/definition" || message.method === "textDocument/references") {
+      const { textDocument, position } = message.params;
+      const range = { start: position, end: { ...position, character: position.character + 1 } };
+      const location = { uri: textDocument.uri, range };
+      const result = scenario === "lifecycle-empty-query" ? null : message.method === "textDocument/references"
+        ? [location, location, location] : [{ targetUri: textDocument.uri, targetRange: range, targetSelectionRange: range }];
+      send({ jsonrpc: "2.0", id: message.id, result });
+      return;
+    }
+    if (message.method === "textDocument/hover") {
+      send({ jsonrpc: "2.0", id: "unexpected-edit", method: "workspace/applyEdit", params: { edit: {
+        changes: { [message.params.textDocument.uri]: [{ range: diagnostic("").range, newText: "not applied" }] },
+      } } });
+      send({ jsonrpc: "2.0", id: message.id, result: { contents: { kind: "markdown", value: "**fixture hover**" } } });
+      return;
+    }
+    if (message.method === "workspace/symbol") {
+      send({ jsonrpc: "2.0", id: message.id, result: Array.from({ length: 3 }, (_, index) => ({
+        name: `${message.params.query}${index}`, kind: 12, location: { uri: "fixture:virtual", range: diagnostic("").range },
+      })) });
       return;
     }
     if (message.method === "textDocument/codeAction") {

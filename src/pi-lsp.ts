@@ -1,11 +1,13 @@
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
+import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Type, type TSchema } from "typebox";
 import { consumeLspConfigNotice, loadRuntime } from "./adapters.js";
 import { commandExists, commandPathValue } from "./command.js";
 import { resolveRoot } from "./files.js";
-import { selectDiagnosticRoutes, selectFixRoute } from "./routes.js";
-import { clearStatus, DEFAULT_FILE_LIMIT, runDiagnostics, runFix, textResult } from "./runner.js";
+import { DEFAULT_QUERY_LIMIT, MAX_QUERY_LIMIT, QUERY_OPERATIONS, type QueryOperation, validateQuery } from "./query.js";
+import { selectDiagnosticRoutes, selectFixRoute, selectQueryRoute } from "./routes.js";
+import { clearStatus, DEFAULT_FILE_LIMIT, runDiagnostics, runFix, runQuery, textResult } from "./runner.js";
 import { LspSessionScope } from "./session-lifecycle.js";
+import { LSP_TOOLS, type LspToolName } from "./types.js";
 
 const STATUS_KEY = "lsp";
 
@@ -54,9 +56,7 @@ const lspDiagnosticsTool = defineTool({
   parameters: DiagnosticsParameters,
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
     const requestedRoot = resolveRoot(ctx.cwd, params.root);
-    const { adapters, timeoutMs } = loadRuntime(ctx.cwd, {
-      projectTrusted: ctx.isProjectTrusted(),
-    });
+    const { adapters, timeoutMs } = runtimeForTool(ctx, "lsp_diagnostics");
     const { root, routes, skipped } = selectDiagnosticRoutes(
       ctx.cwd,
       adapters,
@@ -121,9 +121,7 @@ const lspFixTool = defineTool({
   }),
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
     const requestedRoot = resolveRoot(ctx.cwd, params.root);
-    const { adapters, timeoutMs } = loadRuntime(ctx.cwd, {
-      projectTrusted: ctx.isProjectTrusted(),
-    });
+    const { adapters, timeoutMs } = runtimeForTool(ctx, "lsp_fix");
     const { root, route } = selectFixRoute(ctx.cwd, adapters, { ...params, root: requestedRoot });
     return runFix(
       route.adapter,
@@ -136,6 +134,41 @@ const lspFixTool = defineTool({
   },
 });
 
+const lspQueryTool = defineTool({
+  name: "lsp_query",
+  label: "LSP: Query",
+  description: "Run a read-only navigation or inspection query using a configured language server. " +
+    `Returns up to ${DEFAULT_QUERY_LIMIT} results by default (${MAX_QUERY_LIMIT} maximum), with an additional output-size cap.`,
+  annotations: { readOnlyHint: true },
+  promptSnippet: "Find definitions, references, types, signatures, and symbols using a configured language server",
+  promptGuidelines: [
+    "Use lsp_query for read-only semantic navigation and inspection. Select a server explicitly when more than one matches.",
+    "For lsp_query, position-based operations require path, line, and character (zero-based UTF-16). documentSymbol needs only path; workspaceSymbol takes query instead of path or coordinates.",
+  ],
+  parameters: Type.Object({
+    operation: Type.Unsafe<QueryOperation>({ type: "string", enum: QUERY_OPERATIONS }),
+    path: Type.Optional(Type.String({ description: "File inside the workspace; required except for workspaceSymbol." })),
+    line: Type.Optional(Type.Integer({ minimum: 0, description: "Zero-based line, for position-based operations." })),
+    character: Type.Optional(Type.Integer({ minimum: 0, description: "Zero-based UTF-16 code-unit offset on the line." })),
+    query: Type.Optional(Type.String({ maxLength: 1024, description: "Search text for workspaceSymbol only." })),
+    root: Type.Optional(Type.String({ description: "Workspace root. Defaults to the active session directory." })),
+    server: Type.Optional(Type.String({ description: "Configured server name; required when more than one is eligible." })),
+    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_QUERY_LIMIT })),
+  }, { additionalProperties: false }),
+  async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    const query = validateQuery(params);
+    const { adapters, timeoutMs } = runtimeForTool(ctx, "lsp_query");
+    const { root, route } = selectQueryRoute(ctx.cwd, adapters, query);
+    return runQuery(route.adapter, root, query, timeoutMs, signal, ctx, STATUS_KEY);
+  },
+});
+
+function runtimeForTool(ctx: ExtensionContext, name: LspToolName) {
+  const runtime = loadRuntime(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+  if (!runtime.enabledTools.includes(name)) throw new Error(`${name} is disabled in pi-lsp.json.`);
+  return runtime;
+}
+
 export default function lsp(pi: ExtensionAPI) {
   const sessions = new WeakMap<object, { scope: LspSessionScope; generation: number }>();
   const sessionFor = (key: object) => {
@@ -147,35 +180,32 @@ export default function lsp(pi: ExtensionAPI) {
     return session;
   };
 
-  pi.registerTool({
-    ...lspDiagnosticsTool,
-    execute(id, params, signal, onUpdate, ctx) {
-      const { scope } = sessionFor(ctx.sessionManager);
-      return scope.run(signal, (ownedSignal) =>
-        lspDiagnosticsTool.execute(id, params, ownedSignal, onUpdate, scope.context(ctx)),
-      );
-    },
-  });
-  pi.registerTool({
-    ...lspFixTool,
-    execute(id, params, signal, onUpdate, ctx) {
-      const { scope } = sessionFor(ctx.sessionManager);
-      return scope.run(signal, (ownedSignal) =>
-        lspFixTool.execute(id, params, ownedSignal, onUpdate, scope.context(ctx)),
-      );
-    },
-  });
+  function register<T extends TSchema, D>(tool: ToolDefinition<T, D>) {
+    pi.registerTool<T, D>({
+      ...tool,
+      execute(id, params, signal, onUpdate, ctx) {
+        const { scope } = sessionFor(ctx.sessionManager);
+        return scope.run(signal, (ownedSignal) =>
+          tool.execute(id, params, ownedSignal, onUpdate, scope.context(ctx)),
+        );
+      },
+    });
+  }
+  register(lspDiagnosticsTool);
+  register(lspFixTool);
+  register(lspQueryTool);
 
   pi.registerCommand("lsp", {
     description: "Show shared LSP extension configuration",
     handler: async (_args, ctx) => {
       try {
-        const { adapters } = loadRuntime(ctx.cwd, {
+        const { adapters, enabledTools } = loadRuntime(ctx.cwd, {
           projectTrusted: ctx.isProjectTrusted(),
         });
         const notice = consumeLspConfigNotice();
         if (notice) ctx.ui.notify(notice, "warning");
-        ctx.ui.notify(buildStatusMessage(adapters, ctx.cwd), statusLevel(adapters, ctx.cwd));
+        const tools = `LSP tools enabled by config: ${enabledTools.join(", ") || "none"}.`;
+        ctx.ui.notify([tools, buildStatusMessage(adapters, ctx.cwd)].filter(Boolean).join("\n"), statusLevel(adapters, ctx.cwd));
       } catch (error) {
         ctx.ui.notify(`LSP config ignored: ${formatError(error)}`, "warning");
       }
@@ -190,7 +220,13 @@ export default function lsp(pi: ExtensionAPI) {
     session.scope = new LspSessionScope();
     clearStatus(ctx, STATUS_KEY);
     try {
-      loadRuntime(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+      const { enabledTools } = loadRuntime(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+      if (enabledTools.length < LSP_TOOLS.length) {
+        const excluded = new Set<string>(LSP_TOOLS.filter((name) => !enabledTools.includes(name)));
+        const active = pi.getActiveTools();
+        const filtered = active.filter((name) => !excluded.has(name));
+        if (filtered.length !== active.length) pi.setActiveTools(filtered);
+      }
       const notice = consumeLspConfigNotice();
       if (notice) ctx.ui.notify(notice, "warning");
     } catch (error) {

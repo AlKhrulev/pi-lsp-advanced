@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { createMockContext, createMockPi } from "../../../test/support.js";
+import { createMockContext, createMockPi } from "./support.js";
 
 async function emit(
   events: ReadonlyMap<string, Array<(...args: unknown[]) => unknown>>,
@@ -13,12 +13,12 @@ async function emit(
   for (const handler of events.get(name) ?? []) await handler(...args);
 }
 
-test("declared generated entry preserves registration and partial lifecycle cleanup", async () => {
+test("declared source entry preserves registration and partial lifecycle cleanup", async () => {
   const root = mkdtempSync(join(tmpdir(), "pi-lsp-generated-entry-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = join(root, "agent");
   try {
-    const { default: extension } = await import("../dist/index.js");
+    const { default: extension } = await import("../src/index.js");
     const mock = createMockPi();
     await extension(mock.pi);
     assert.ok(mock.commands.has("lsp"));

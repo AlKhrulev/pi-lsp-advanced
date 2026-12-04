@@ -23,18 +23,16 @@ const server = createServer(async (request, response) => {
     assert.equal(request.url, "/v1/chat/completions");
     assert.deepEqual(
       input.tools.map((tool) => tool.function.name),
-      ["lsp_diagnostics", "lsp_fix"],
+      ["lsp_diagnostics", "lsp_fix", "lsp_query"],
     );
     requestCount++;
     const last = input.messages.at(-1);
     const toolResult = last.role === "tool";
     const content = input.messages.findLast((message) => message.role === "user").content;
     const prompt = typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
-    const name = prompt.includes("diagnostics") ? "lsp_diagnostics" : "lsp_fix";
-    const args =
-      name === "lsp_diagnostics"
-        ? { root, paths: ["main.go"] }
-        : { root, path: "main.go", write: prompt.includes("write") };
+    const name = prompt.includes("definition") ? "lsp_query" : prompt.includes("diagnostics") ? "lsp_diagnostics" : "lsp_fix";
+    const args = name === "lsp_query" ? { root, operation: "definition", path: "main.go", line: 0, character: 8 } :
+      name === "lsp_diagnostics" ? { root, paths: ["main.go"] } : { root, path: "main.go", write: prompt.includes("write") };
     const chunk = {
       id: `fixture-${requestCount}`,
       object: "chat.completion.chunk",
@@ -96,7 +94,7 @@ writeFileSync(
       fixture: {
         command: [
           process.execPath,
-          path.resolve("packages/pi-lsp/test/fixtures/diagnostics-server.mjs"),
+          path.resolve("test/fixtures/diagnostics-server.mjs"),
           "lifecycle-normal",
         ],
         extensions: [".go"],
@@ -134,7 +132,7 @@ const args = [
   "--model",
   "fixture",
   "-e",
-  "./packages/pi-lsp",
+  process.env.PI_LSP_SMOKE_PACKAGE ?? ".",
   "-e",
   helper,
 ];
@@ -222,6 +220,8 @@ try {
   const written = await run("write", "write");
   assert.equal(written.details.write, true);
   assert.equal(readFileSync(file, "utf8"), "// fixed\npackage main\n");
+  const definition = await run("definition", "definition");
+  assert.match(definition.content[0].text, /main\.go:1:9/);
   await command("reload", "/smoke-reload");
   await run("after-reload", "diagnostics after reload");
   await command("quit", "/smoke-quit");
@@ -233,7 +233,7 @@ try {
     .split("\n")
     .map((line) => JSON.parse(line));
   const pids = [...new Set(records.map((event) => event.pid))];
-  assert.equal(pids.length, 4);
+  assert.equal(pids.length, 5);
   for (const pid of pids) {
     assert.ok(records.some((event) => event.pid === pid && event.method === "exited"));
     assert.throws(() => process.kill(pid, 0), /ESRCH/);
@@ -256,6 +256,7 @@ try {
       package: "pi-lsp",
       mode: "rpc",
       diagnostics: "passed",
+      query: "passed",
       preview: "passed",
       write: "passed",
       reload: "passed",

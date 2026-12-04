@@ -27,7 +27,7 @@ export function fixture(scenario = "lifecycle-normal") {
     skipDirectories: new Set(),
     defaultCommand: {
       command: process.execPath,
-      args: [path.resolve("packages/pi-lsp/test/fixtures/diagnostics-server.mjs"), scenario],
+      args: [path.resolve("test/fixtures/diagnostics-server.mjs"), scenario],
     },
     env: { PI_LSP_TEST_LOG: log },
     missingCommandHint: "install fixture",

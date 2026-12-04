@@ -8,7 +8,7 @@ import { LspClient } from "../src/lsp-client.js";
 import { runDiagnostics, runFix } from "../src/runner.js";
 import type { LspServerAdapter } from "../src/types.js";
 
-const fixture = path.resolve("packages/pi-lsp/test/fixtures/diagnostics-server.mjs");
+const fixture = path.resolve("test/fixtures/diagnostics-server.mjs");
 
 for (const [extension, variant] of [
   ["cmd", "extensionless"],

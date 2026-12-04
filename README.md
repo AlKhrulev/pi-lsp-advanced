@@ -1,45 +1,36 @@
-# 🧠 pi-lsp — Run Targeted LSP Diagnostics and Fixes
+# 🧠 pi-lsp — LSP Diagnostics, Fixes, and Navigation
 
-[![npm](https://img.shields.io/npm/v/@narumitw/pi-lsp)](https://www.npmjs.com/package/@narumitw/pi-lsp) [![Pi extension](https://img.shields.io/badge/Pi-extension-blue)](https://pi.dev) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+[![Pi extension](https://img.shields.io/badge/Pi-extension-blue)](https://pi.dev) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
-Give Pi targeted Language Server Protocol diagnostics and source fixes during an edit.
+Give Pi targeted Language Server Protocol diagnostics, source fixes, and read-only code navigation during an edit.
 Configure language servers by command and file extension instead of relying on hard-coded language families.
 
 ## ✨ Features
 
 - Configures language servers in JSON and routes files by extension.
 - Runs multiple servers for the same file type when complementary diagnostics are useful.
-- Exposes `lsp_diagnostics` for exact ranges and `lsp_fix` for supported source actions.
+- Exposes `lsp_diagnostics` for exact ranges, `lsp_fix` for source actions, and `lsp_query` for semantic lookup.
 - Supports workspace roots, bounded discovery, per-call server overrides, and preview-or-write edits.
 - Starts servers only for tool calls, shuts them down afterward, and shows activity only while they run.
 
 ## 📦 Install
 
-```bash
-pi install npm:@narumitw/pi-lsp
-```
-
-Try without installing permanently:
+Once this fork is on GitHub, install it from a tag or commit (replace `OWNER`, `REPO`, and `REF`):
 
 ```bash
-pi -e npm:@narumitw/pi-lsp
+pi install git:github.com/OWNER/REPO@REF
 ```
 
-Build and try this package locally from the repository root:
+Use `pi -e git:github.com/OWNER/REPO@REF` to try it without adding it to your settings. Do not load this fork alongside upstream `@narumitw/pi-lsp`: they register the same diagnostics and fix tools.
 
-```bash
-npm --workspace @narumitw/pi-lsp run build
-pi -e ./packages/pi-lsp
-```
-
-The package declares `dist/index.ts`, so Pi cannot load an unbuilt local checkout.
+To try a local checkout, install the package's dependencies, then run `pi -e .` from its root. Pi loads `src/index.ts`; neither Git nor local loading requires a prebuilt `dist`.
 Pi extensions run with your user permissions.
 Review extension source before installing it.
 
 ## 🚀 Quick start
 
 Install at least one language server from the built-in catalog on `PATH`, then run `/lsp` to check command availability.
-The agent can call `lsp_diagnostics` for targeted diagnostics and `lsp_fix` for supported source actions.
+The agent can call `lsp_diagnostics` for targeted diagnostics, `lsp_fix` for supported source actions, and `lsp_query` for definitions, references, and other read-only queries.
 
 ## 🎯 When to use pi-lsp
 
@@ -88,12 +79,7 @@ Read the [settings reference](./docs/settings.md) for the complete catalog, inst
 
 ## ⚠️ Tool changes
 
-`lsp_format` is no longer provided. pi-lsp now focuses on LSP diagnostics and source code actions:
-
-- `lsp_diagnostics`
-- `lsp_fix`
-
-Use project formatters or shell commands for formatting workflows.
+Use project formatters or shell commands for formatting workflows; there is no `lsp_format` tool.
 
 ## 🛠️ Tools
 
@@ -101,7 +87,7 @@ Use project formatters or shell commands for formatting workflows.
 
 Run diagnostics through configured servers.
 
-For both tools, `root` defaults to the active session working directory, including after a session switch.
+For all three tools, `root` defaults to the active session working directory, including after a session switch.
 Relative roots resolve against that directory; absolute roots remain unchanged.
 
 Parameters:
@@ -130,9 +116,27 @@ Parameters:
   Defaults to false.
 - `server?`: optional configured server name.
 
+### `lsp_query`
+
+Ask one configured server for read-only semantic information. Supported operations depend on the server's advertised capabilities. A lint server such as Ruff is not a substitute for a Python navigation server such as Pyright.
+
+| Operation | Required arguments beyond `operation` |
+| --- | --- |
+| `definition`, `declaration`, `typeDefinition`, `implementation`, `references`, `hover`, `signatureHelp` | `path`, `line`, `character` |
+| `documentSymbol` | `path` |
+| `workspaceSymbol` | `query` (search text) |
+
+`line` and `character` are zero-based, with `character` measured in UTF-16 code units. The human-readable `path:line:column` output is one-based; structured ranges are zero-based. Document paths must be inside `root`; returned locations may point outside it, for example into dependencies. `references` includes the declaration when the server returns it.
+
+Pass `server` if several servers match the file extension, or if several are configured for `workspaceSymbol`. `limit` defaults to 25 and accepts 1–100; long fields and the total output are also capped. No rename, arbitrary requests, or file edits are exposed through this tool.
+
+```json
+{ "operation": "definition", "path": "src/example.py", "line": 12, "character": 8, "server": "pyright" }
+```
+
 ## 🛑 Cancellation and shutdown
 
-Pi LSP loads its client only when a tool call is ready to start a server. Pi still registers both tools and checks settings at session startup.
+Pi LSP loads its client only when a tool call is ready to start a server. Pi registers the tools and checks which to expose at session startup.
 Cancellation before the client finishes loading prevents the server from starting. Once started, cancellation stops the current server and prevents further diagnostics routes or fix writes.
 Session shutdown, replacement, and reload cancel and await all LSP calls owned by that session before teardown completes, including calls waiting for the client to load and partially initialized servers.
 Other sessions retain their own calls, even when they share a headless UI.
@@ -143,7 +147,7 @@ A server-cleanup failure is reported when there is no earlier operation failure.
 
 ## 💬 Commands
 
-Run `/lsp` to show configured LSP commands and their availability on `PATH` in TUI or RPC mode.
+Run `/lsp` to show config-enabled tools, configured server commands, and their availability on `PATH` in TUI or RPC mode. This does not start servers.
 Arguments are ignored for compatibility.
 Print and JSON modes do not display its notification output.
 
@@ -158,7 +162,7 @@ A server process inherits Pi's environment and receives any `servers[].env` over
 
 - Diagnostics are not injected continuously; the agent must call `lsp_diagnostics`.
 - Language servers start and stop for each tool call, so pi-lsp does not keep an editor-like incremental session.
-- The tools provide diagnostics and source code actions, not symbol navigation, references, or semantic rename.
+- Queries use the file saved on disk and the selected server's capabilities. A query starts its own server and may incur indexing time. Semantic rename is not supported.
 - A clean LSP result does not replace the repository's formatter, linter, type checker, build, or tests.
 - This project has not demonstrated through benchmarks that LSP improves agent task success, latency, or tool use.
 - Overlapping calls share one activity status; one completion can clear another call's indicator.
@@ -168,14 +172,18 @@ A server process inherits Pi's environment and receives any `servers[].env` over
 This guidance is informed by [Eric Traut's comment on LSP integration for coding agents](https://github.com/openai/codex/issues/8745#issuecomment-3713058579).
 The comment notes that repository-native checks may already provide much of the useful verification.
 
+## Development validation
+
+Set `TMPFSDIR` to a dedicated temporary filesystem, then run `sh scripts/validate-isolated.sh` with Node, pnpm, and Pi on `PATH`. This runs type checking, the test suite, and Pi smoke tests from a disposable checkout without changing your Pi installation. Set `PI_LSP_TEST_PYRIGHT=1` to include the Pyright navigation test (requires `pyright` and `pyright-langserver` on `PATH`).
+
 ## 🗂️ Package layout
 
 ```text
-packages/pi-lsp/
+pi-lsp-advanced/
 ├── src/                               # Authoritative implementation and helpers
 │   ├── index.ts                       # Thin Pi entrypoint
-│   └── pi-lsp.ts                      # Diagnostics and source-fix tools
-├── dist/                              # Generated Jiti runtime
+│   └── pi-lsp.ts                      # Tool definitions and registration
+├── dist/                              # Optional generated runtime (not used by Pi's manifest)
 ├── scripts/build-runtime.mjs          # Runtime builder
 ├── docs/                              # Published reference documentation
 └── test/                              # Behavior and lifecycle coverage

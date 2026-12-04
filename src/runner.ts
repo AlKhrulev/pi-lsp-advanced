@@ -3,6 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectSupportedFiles, resolveRoot, resolveSupportedFile } from "./files.js";
 import type { LspClient } from "./lsp-client.js";
+import { DEFAULT_QUERY_LIMIT, type Query, validatePosition } from "./query.js";
+import { formatQueryResult } from "./query-result.js";
 import { applyTextEdits, collectWorkspaceEdits, hasOverlappingTextEdits } from "./text-edits.js";
 import type { CodeAction, DiagnosticEntry, LspServerAdapter, LspTextEdit, StatusContext } from "./types.js";
 
@@ -119,6 +121,35 @@ export async function runFix(
   });
 }
 
+export async function runQuery(
+  adapter: LspServerAdapter,
+  root: string,
+  query: Query,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  ctx: StatusContext,
+  statusKey: string,
+) {
+  throwIfAborted(signal, adapter);
+  const document = query.operation === "workspaceSymbol" ? undefined : (() => {
+    const file = resolveSupportedFile(adapter, root, query.path);
+    const text = readFileSync(file, "utf8");
+    if ("position" in query) validatePosition(text, query.position);
+    return { uri: pathToFileURL(file).href, text, languageId: adapter.languageIdFor(file) };
+  })();
+  return withLspClient(adapter, root, timeoutMs, signal, ctx, statusKey, "query", async (client) => {
+    client.assertQuerySupported(query);
+    if (document) client.didOpen(document.uri, document.text, document.languageId);
+    try {
+      const result = await client.query(query, document?.uri);
+      throwIfAborted(signal, adapter);
+      return formatQueryResult(adapter.name, query.operation, root, document?.uri, result, query.limit ?? DEFAULT_QUERY_LIMIT);
+    } finally {
+      if (document) client.didClose(document.uri);
+    }
+  });
+}
+
 async function withLspClient<T>(
   adapter: LspServerAdapter,
   root: string,
@@ -126,7 +157,7 @@ async function withLspClient<T>(
   signal: AbortSignal | undefined,
   ctx: StatusContext,
   statusKey: string,
-  activity: "diagnostics" | "fix",
+  activity: "diagnostics" | "fix" | "query",
   operation: (client: LspClient) => Promise<T>,
 ): Promise<T> {
   throwIfAborted(signal, adapter);
@@ -142,7 +173,8 @@ async function withLspClient<T>(
     throwIfAborted(signal, adapter);
     await client.start();
     throwIfAborted(signal, adapter);
-    await client.initialize(root);
+    if (activity === "query") await client.initialize(root, "query");
+    else await client.initialize(root);
     throwIfAborted(signal, adapter);
     result = await operation(client);
   } finally {

@@ -1,5 +1,11 @@
 # @narumitw/pi-lsp
 
+## Unreleased
+
+- Add `lsp_query` for read-only LSP navigation, hover, references, symbols, and signature help.
+- Add optional `tools.include` and `tools.exclude` settings without changing existing server maps.
+- Make package tests runnable from the standalone checkout and add isolated validation under `$TMPFSDIR`.
+
 ## 0.49.13
 
 ### Patch Changes

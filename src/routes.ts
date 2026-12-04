@@ -1,9 +1,10 @@
 import path from "node:path";
 import { commandExists, commandPathValue } from "./command.js";
 import { collectSupportedFiles, resolveRoot } from "./files.js";
+import type { Query } from "./query.js";
 import type { LspServerAdapter } from "./types.js";
 
-export type LspAction = "diagnostics" | "fix";
+export type LspAction = "diagnostics" | "fix" | "query";
 
 export interface DiagnosticRoute {
   adapter: LspServerAdapter;
@@ -73,14 +74,30 @@ export function selectDiagnosticRoutes(
 }
 
 export function selectFixRoute(cwd: string, adapters: LspServerAdapter[], params: SingleFileRouteParams) {
+  return selectSingleFileRoute("fix", cwd, adapters, params);
+}
+
+export function selectQueryRoute(cwd: string, adapters: LspServerAdapter[], params: Query) {
+  if (params.operation !== "workspaceSymbol") return selectSingleFileRoute("query", cwd, adapters, params);
+  const root = resolveRoot(cwd, params.root);
+  const candidates = filterAdapters(adapters, params.server);
+  if (candidates.length === 0) throw new Error("No LSP server configured for workspaceSymbol.");
+  if (candidates.length > 1) {
+    throw new Error(`Multiple LSP servers configured: ${candidates.map(({ name }) => name).join(", ")}. ` +
+      "Specify the server parameter for lsp_query workspaceSymbol.");
+  }
+  return { root, route: { adapter: candidates[0], reason: `${candidates[0].name} query` } };
+}
+
+function selectSingleFileRoute(action: "fix" | "query", cwd: string, adapters: LspServerAdapter[], params: SingleFileRouteParams) {
   const root = resolveRoot(cwd, params.root);
   const file = path.resolve(root, params.path);
   const candidates = filterAdapters(adapters, params.server).filter((adapter) => adapter.isSupportedFile(file));
-  if (candidates.length === 0) throw unsupportedFileError("fix", params.path, params.server);
+  if (candidates.length === 0) throw unsupportedFileError(action, params.path, params.server);
   if (!params.server && candidates.length > 1) {
     throw new Error(
       `Multiple LSP servers support ${params.path}: ${candidates.map((adapter) => adapter.name).join(", ")}. ` +
-        "Specify the server parameter for lsp_fix.",
+        `Specify the server parameter for lsp_${action}.`,
     );
   }
   const adapter = candidates[0];
@@ -88,7 +105,7 @@ export function selectFixRoute(cwd: string, adapters: LspServerAdapter[], params
     root,
     route: {
       adapter,
-      reason: `${adapter.name} fix`,
+      reason: `${adapter.name} ${action}`,
     },
   };
 }

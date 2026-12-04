@@ -12,15 +12,17 @@ import { test, vi } from "vitest";
 import { fixture } from "./lifecycle-support.js";
 
 for (const [entry, kind, hang] of [
-  ["packages/pi-lsp", "diagnostics", false],
-  ["packages/pi-lsp", "fix", false],
-  ["packages/pi-lsp/src/index.ts", "diagnostics", false],
-  ["packages/pi-lsp/src/index.ts", "fix", false],
-  ["packages/pi-lsp", "diagnostics", true],
-  ["packages/pi-lsp", "fix", true],
+  [".", "diagnostics", false],
+  [".", "fix", false],
+  ["src/index.ts", "diagnostics", false],
+  ["src/index.ts", "fix", false],
+  [".", "diagnostics", true],
+  [".", "fix", true],
+  [".", "query", false],
+  [".", "query", true],
 ] as const) {
   test(`${entry}: ${kind} ${hang ? "drains active work before invalidation" : "completes on first use"}`, async () => {
-    const firstMethod = kind === "fix" ? "textDocument/codeAction" : "initialize";
+    const firstMethod = kind === "fix" ? "textDocument/codeAction" : kind === "query" ? "textDocument/definition" : "initialize";
     const f = fixture(hang ? `lifecycle-hang-${firstMethod}` : undefined);
     const agentDir = path.join(f.root, "agent");
     mkdirSync(agentDir);
@@ -73,7 +75,7 @@ for (const [entry, kind, hang] of [
       const before = JSON.stringify(tools());
       assert.deepEqual(
         tools()?.map(({ name }) => name),
-        ["lsp_diagnostics", "lsp_fix"],
+        ["lsp_diagnostics", "lsp_fix", "lsp_query"],
       );
       await runner.emit({ type: "session_start", reason: "startup" });
       assert.deepEqual(f.events(), [], "startup must not spawn a server");
@@ -83,7 +85,8 @@ for (const [entry, kind, hang] of [
       const task = f.track(
         tool.execute(
           "test",
-          { root: f.root, path: "main.go", paths: ["main.go"], write: true },
+          kind === "query" ? { operation: "definition", path: "main.go", line: 0, character: 8 } :
+            { root: f.root, path: "main.go", paths: ["main.go"], write: true },
           f.controller.signal,
           undefined,
           ctx,
@@ -95,7 +98,7 @@ for (const [entry, kind, hang] of [
         const result = await task;
         assert.match(
           result.content.find((content) => content.type === "text")?.text ?? "",
-          kind === "fix" ? /updated main\.go/ : /0 diagnostic\(s\) across 1 file/,
+          kind === "fix" ? /updated main\.go/ : kind === "query" ? /main\.go:1:9/ : /0 diagnostic\(s\) across 1 file/,
         );
         assert.equal(readFileSync(f.file, "utf8"), kind === "fix" ? "// fixed\npackage main\n" : "package main\n");
         assert.deepEqual(

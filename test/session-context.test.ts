@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { test, vi } from "vitest";
-import { createMockContext } from "../../../test/support.js";
+import { createMockContext } from "./support.js";
 import { LspSessionScope } from "../src/session-lifecycle.js";
 
 test("session context preserves lazy tool capabilities and guards UI after closure", async () => {

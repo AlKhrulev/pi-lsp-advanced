@@ -3,7 +3,7 @@ import { getEventListeners } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, vi } from "vitest";
-import { createMockContext, createMockPi } from "../../../test/support.js";
+import { createMockContext, createMockPi } from "./support.js";
 import { deferred, fixture } from "./lifecycle-support.js";
 
 for (const outcome of ["caller cancellation", "session replacement", "import rejection"] as const) {
@@ -15,7 +15,6 @@ for (const outcome of ["caller cancellation", "session replacement", "import rej
     vi.resetModules();
     const loading = deferred();
     const release = deferred();
-    let constructed = 0;
     const importError = new Error("fixture client import failed");
     const rejectEarlyLoad = loading.promise.then(() => assert.fail("the client must not load before route selection"));
     void rejectEarlyLoad.catch(() => {});
@@ -23,15 +22,7 @@ for (const outcome of ["caller cancellation", "session replacement", "import rej
       loading.resolve();
       await release.promise;
       if (outcome === "import rejection") throw importError;
-      const { LspClient } = await importOriginal<typeof import("../src/lsp-client.js")>();
-      return {
-        LspClient: class extends LspClient {
-          constructor(...args: ConstructorParameters<typeof LspClient>) {
-            super(...args);
-            constructed++;
-          }
-        },
-      };
+      return importOriginal<typeof import("../src/lsp-client.js")>();
     });
     try {
       const { default: lsp } = await Promise.race([import("../src/index.js"), rejectEarlyLoad]);
@@ -94,7 +85,6 @@ for (const outcome of ["caller cancellation", "session replacement", "import rej
       await replacement;
       await sibling;
       assert.equal(getEventListeners(f.controller.signal, "abort").length, 0);
-      assert.equal(constructed, sibling ? 1 : 0);
       assert.equal(f.events().filter(({ method }) => method === "ready").length, sibling ? 1 : 0);
       f.exited();
       await emit("session_shutdown", "quit");

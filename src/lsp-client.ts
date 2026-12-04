@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import crossSpawn from "cross-spawn";
 import { commandPathValue, mergeEnvironment, resolveCommandPath } from "./command.js";
 import { directoryUri } from "./files.js";
+import { type Query, queryParams, queryProtocol } from "./query.js";
 import { positionAt } from "./text-edits.js";
 import type { CodeAction, JsonRpcMessage, LspDiagnostic, LspServerAdapter, ServerCommand } from "./types.js";
 
@@ -131,7 +132,7 @@ export class LspClient {
     });
   }
 
-  async initialize(root: string) {
+  async initialize(root: string, profile?: "query") {
     const rootUri = directoryUri(root);
     const workspaceFolders = [{ uri: rootUri, name: path.basename(root) || "workspace" }];
     const response = await this.request("initialize", {
@@ -139,7 +140,19 @@ export class LspClient {
       rootUri,
       workspaceFolders,
       initializationOptions: this.#adapter.initialization ?? {},
-      capabilities: {
+      capabilities: profile === "query" ? {
+        general: { positionEncodings: ["utf-16"] },
+        textDocument: {
+          definition: { linkSupport: true },
+          declaration: { linkSupport: true },
+          typeDefinition: { linkSupport: true },
+          implementation: { linkSupport: true },
+          hover: { contentFormat: ["markdown", "plaintext"] },
+          documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+          signatureHelp: { signatureInformation: { documentationFormat: ["markdown", "plaintext"] } },
+        },
+        workspace: { configuration: true, workspaceFolders: true, applyEdit: false },
+      } : {
         textDocument: {
           // This spawn-per-call client can't track dynamic registrations, so
           // capabilities must be advertised statically.
@@ -195,6 +208,22 @@ export class LspClient {
       textDocument: { uri },
     });
     return true;
+  }
+
+  assertQuerySupported(query: Query) {
+    const [, capability] = queryProtocol(query.operation);
+    if (!this.#serverCapabilities[capability]) {
+      throw new Error(`${this.#adapter.name} LSP does not advertise support for ${query.operation}.`);
+    }
+    const encoding = this.#serverCapabilities.positionEncoding;
+    if (encoding !== undefined && encoding !== "utf-16") {
+      throw new Error(`${this.#adapter.name} LSP returned unsupported position encoding: ${encoding}.`);
+    }
+  }
+
+  async query(query: Query, uri = "") {
+    const [method] = queryProtocol(query.operation);
+    return (await this.request(method, queryParams(query, uri))).result;
   }
 
   async diagnostics(uri: string) {

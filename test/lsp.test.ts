@@ -16,7 +16,7 @@ import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
-import { createMockContext, createMockPi } from "../../../test/support.js";
+import { createMockContext, createMockPi } from "./support.js";
 import { consumeLspConfigNotice, DEFAULT_SERVER_CONFIGS, loadConfig, loadRuntime } from "../src/adapters.js";
 import { commandExists, commandPathValue, mergeEnvironment, resolveCommandPath } from "../src/command.js";
 import { collectSupportedFiles, directoryUri, resolveSupportedFile } from "../src/files.js";
@@ -26,20 +26,20 @@ import { runDiagnostics, runFix } from "../src/runner.js";
 import { applyTextEdits, collectWorkspaceEdits, hasOverlappingTextEdits, positionAt } from "../src/text-edits.js";
 import type { LspServerAdapter } from "../src/types.js";
 
-test("lsp registers diagnostics/fix tools, command, and status hooks", () => {
+test("lsp registers diagnostics, fix, and query tools, command, and status hooks", () => {
   const mock = createMockPi();
   lsp(mock.pi);
 
   assert.deepEqual(
     mock.tools.map((tool) => tool.name),
-    ["lsp_diagnostics", "lsp_fix"],
+    ["lsp_diagnostics", "lsp_fix", "lsp_query"],
   );
   assert.ok(mock.commands.has("lsp"));
   assert.deepEqual([...mock.events.keys()].sort(), ["session_shutdown", "session_start"]);
 });
 
 test("Docker diagnostics matrix covers every built-in server and production setting", () => {
-  const matrixPath = path.join(process.cwd(), "packages/pi-lsp/test/docker/matrix.json");
+  const matrixPath = path.join(process.cwd(), "test/docker/matrix.json");
   const matrix = JSON.parse(readFileSync(matrixPath, "utf8")) as {
     profiles: Array<{
       name: string;
