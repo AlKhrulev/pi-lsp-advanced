@@ -2,6 +2,10 @@
 
 [![Pi extension](https://img.shields.io/badge/Pi-extension-blue)](https://pi.dev) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
+> **Experimental fork:** This project is a fork of [narumiruna/pi-extensions](https://github.com/narumiruna/pi-extensions), focused on pi-lsp and adding extra LSP capabilities such as hover. Full credit for the original project goes to [narumiruna](https://github.com/narumiruna).
+>
+> This is experimental work; issues and bugs remain and need polishing. For a smoother experience, please use the [original repository](https://github.com/narumiruna/pi-extensions).
+
 Give Pi targeted Language Server Protocol diagnostics, source fixes, and read-only code navigation during an edit.
 Configure language servers by command and file extension instead of relying on hard-coded language families.
 
