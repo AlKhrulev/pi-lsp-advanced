@@ -667,6 +667,27 @@ test("LSP project config requires trust across loaders and command handlers", as
   }
 });
 
+test("LSP config excludes disabled servers and validates enabled", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "pi-lsp-enabled-"));
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = root;
+  const configPath = path.join(root, "pi-lsp.json");
+  const server = { command: ["example-lsp"], extensions: [".foo"] };
+  try {
+    for (const wrapped of [false, true]) {
+      const servers = { default: server, on: { ...server, enabled: true }, off: { ...server, enabled: false }, empty: { enabled: false } };
+      writeFileSync(configPath, JSON.stringify(wrapped ? { servers } : servers));
+      assert.deepEqual(loadRuntime(root).adapters.map((adapter) => adapter.name), ["default", "on"]);
+      writeFileSync(configPath, JSON.stringify(wrapped ? { servers: { bad: { ...server, enabled: "false" } } } : { bad: { ...server, enabled: "false" } }));
+      assert.throws(() => loadRuntime(root), /bad\.enabled must be a boolean/u);
+    }
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("LSP config applies safe server-specific skip directories", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "pi-lsp-skip-directories-"));
   const agentDir = path.join(root, "agent");

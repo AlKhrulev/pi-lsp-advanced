@@ -386,7 +386,14 @@ function normalizeTools(value: unknown, label: string) {
 }
 
 function normalizeServerMap(value: Record<string, unknown>, label: string) {
-  return Object.entries(value).map(([name, server]) => normalizeServer(name, server, `${label}.${name}`));
+  return Object.entries(value).flatMap(([name, server]) => {
+    const serverLabel = `${label}.${name}`;
+    if (isRecord(server) && server.enabled !== undefined && typeof server.enabled !== "boolean") {
+      throw new Error(`${serverLabel}.enabled must be a boolean.`);
+    }
+    if (isRecord(server) && server.enabled === false) return [];
+    return [normalizeServer(name, server, serverLabel)];
+  });
 }
 
 function isServerEntry(value: unknown) {

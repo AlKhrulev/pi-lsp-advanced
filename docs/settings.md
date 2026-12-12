@@ -154,6 +154,7 @@ Use `servers` when you need global pi-lsp options such as timeout:
 
 Each server entry supports:
 
+- `enabled`: boolean, default `true`. Set to `false` to exclude this server from all tools; disabled entries may omit other fields.
 - `command`: argv array used to start the LSP server.
 - `extensions`: file extensions that should route to this server.
 - `languageIds`: optional per-extension overrides for the language IDs sent to this server, for example `{ ".md": "md" }`. Keys may omit the leading dot; IDs must be non-empty strings. This does not change file routing.

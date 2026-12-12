@@ -76,6 +76,8 @@ For example, this file selects only Ruff:
 }
 ```
 
+Set `"enabled": false` on an individual server to exclude it from all LSP tools; omitted or `true` means enabled. Disabled entries may omit their other settings. This applies to servers in the custom configuration, which still replaces the built-in catalog.
+
 Optionally, a server can override the LSP language ID sent for an extension:
 
 ```json
