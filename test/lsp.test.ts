@@ -686,7 +686,7 @@ test("LSP config applies safe server-specific skip directories", () => {
       servers: {
         custom: {
           command: ["custom-lsp"],
-          extensions: [".foo"],
+          extensions: [".foo", ".md", ".txt"],
           env: { LSP_LOG: "debug", PATH: path.join(project, "lsp-bin") },
           skipDirectories: ["generated"],
           diagnosticsSettleMs: 250,
@@ -698,6 +698,9 @@ test("LSP config applies safe server-specific skip directories", () => {
     const adapter = loadRuntime(project).adapters[0];
     assert.ok(adapter);
     assert.equal(adapter.isDefault, false);
+    assert.equal(adapter.languageIdFor("example.md"), "markdown");
+    assert.equal(adapter.languageIdFor("example.txt"), "plaintext");
+    assert.equal(adapter.languageIdFor("example.foo"), "foo");
     assert.equal(adapter.diagnosticsSettleMs, 250);
     assert.equal(adapter.pushDiagnosticsGraceMs, 375);
     assert.equal(adapter.pullDiagnosticsGraceMs, 500);
