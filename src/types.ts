@@ -65,6 +65,7 @@ export interface JsonRpcMessage {
 export interface ConfiguredLspServer {
   command: string[];
   extensions: string[];
+  languageIds?: Record<string, string>;
   env?: Record<string, string>;
   initialization?: Record<string, unknown>;
   skipDirectories?: string[];

@@ -76,6 +76,20 @@ For example, this file selects only Ruff:
 }
 ```
 
+Optionally, a server can override the LSP language ID sent for an extension:
+
+```json
+{
+  "example": {
+    "command": ["example-lsp"],
+    "extensions": [".md", ".txt"],
+    "languageIds": { ".md": "md" }
+  }
+}
+```
+
+`extensions` selects files; `languageIds` only changes the ID sent to that server. For each file, pi-lsp uses the server override if present, otherwise its built-in mapping (such as `.md` → `markdown`), or finally the extension without the dot. Keys may omit the leading dot, and IDs must be non-empty strings.
+
 Project settings come only from the trusted Pi session workspace; a tool's `root` does not authorize another directory's settings.
 Server commands run with Pi's permissions and inherit its environment.
 

@@ -715,6 +715,26 @@ test("LSP config applies safe server-specific skip directories", () => {
 
     writeConfig({
       servers: {
+        custom: { command: ["custom-lsp"], extensions: [".md", ".foo"], languageIds: { md: "md", ".foo": "custom" } },
+        other: { command: ["other-lsp"], extensions: [".md", ".foo"] },
+      },
+    });
+    const [custom, other] = loadRuntime(project).adapters;
+    assert.ok(custom && other);
+    assert.equal(custom.languageIdFor("example.md"), "md");
+    assert.equal(custom.languageIdFor("example.foo"), "custom");
+    assert.equal(custom.languageIdFor("example.txt"), "plaintext");
+    assert.equal(other.languageIdFor("example.md"), "markdown");
+    assert.equal(other.languageIdFor("example.foo"), "foo");
+    assert.equal(custom.isSupportedFile("example.txt"), false);
+
+    for (const languageIds of [{ md: "" }, { md: 42 }, { "": "text" }, []]) {
+      writeConfig({ custom: { command: ["custom-lsp"], extensions: [".md"], languageIds } });
+      assert.throws(() => loadConfig(project), /languageIds/);
+    }
+
+    writeConfig({
+      servers: {
         custom: {
           command: ["custom-lsp"],
           extensions: [".foo"],

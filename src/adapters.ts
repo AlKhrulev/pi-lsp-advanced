@@ -397,10 +397,20 @@ function normalizeServer(name: string, value: unknown, label: string): InternalL
   if (!isRecord(value)) throw new Error(`${label} must be an object.`);
   const command = stringArrayField(value, "command", label);
   const extensions = stringArrayField(value, "extensions", label).map(normalizeExtension);
+  const languageIds = optionalStringRecordField(value, "languageIds", label);
+  if (
+    languageIds &&
+    Object.entries(languageIds).some(([extension, id]) => !extension.trim() || extension === "." || !id.trim())
+  ) {
+    throw new Error(`${label}.languageIds must contain non-empty extensions and language IDs.`);
+  }
   return {
     name,
     command,
     extensions,
+    languageIds: languageIds && Object.fromEntries(
+      Object.entries(languageIds).map(([extension, id]) => [normalizeExtension(extension), id]),
+    ),
     env: optionalStringRecordField(value, "env", label),
     initialization: optionalRecordField(value, "initialization", label),
     skipDirectories: optionalDirectoryNamesField(value, "skipDirectories", label),
@@ -439,9 +449,9 @@ function configToAdapter(config: InternalLspServer): LspServerAdapter {
   };
 }
 
-function languageIdFor(_config: InternalLspServer, filePath: string) {
+function languageIdFor(config: InternalLspServer, filePath: string) {
   const extension = path.extname(filePath);
-  return LANGUAGE_IDS[extension] ?? extension.slice(1);
+  return config.languageIds?.[extension] ?? LANGUAGE_IDS[extension] ?? extension.slice(1);
 }
 
 const LANGUAGE_IDS: Record<string, string> = {

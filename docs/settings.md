@@ -156,6 +156,7 @@ Each server entry supports:
 
 - `command`: argv array used to start the LSP server.
 - `extensions`: file extensions that should route to this server.
+- `languageIds`: optional per-extension overrides for the language IDs sent to this server, for example `{ ".md": "md" }`. Keys may omit the leading dot; IDs must be non-empty strings. This does not change file routing.
 - `env`: environment overrides for the LSP server process.
   The child inherits Pi's environment, then applies these values; an `env.PATH` value is also used to resolve `command[0]`.
 - `initialization`: LSP initialization options and workspace configuration values.
@@ -177,7 +178,7 @@ Global options:
   Defaults to `20000`.
 - `tools`: optional include or exclude filter for the LSP tools, described below.
 
-pi-lsp infers `languageId` from common extensions and falls back to the extension without the leading dot.
+pi-lsp uses a server's `languageIds` override first, then infers `languageId` from common extensions, and finally falls back to the extension without the leading dot.
 
 ### Choose which tools to expose
 
